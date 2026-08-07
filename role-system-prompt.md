@@ -10,6 +10,9 @@ Decisions already made, folded into the prompt:
 - Runtime grants **persist** via a new `PubRoles` DataStore.
 - Two policy shifts from today's behavior ship as **tunable knobs**: pasting a
   custom audio ID moves Visitor → VIP, and playlist reset moves Admin → God.
+- Every ranked player wears an **animated overhead title plate**, rendered and
+  animated client-side, transported by a replicated Player attribute rather than
+  a remote.
 
 ## Suggested role access
 
@@ -35,6 +38,7 @@ every check is `RankOf(player) >= Perms[cmd]` against one table.
 | **Venue** `party` lights | ❌ | ❌ | ✅ | ✅ | ✅ |
 | `houselights` `fog` `time` | ❌ | ❌ | ❌ | ✅ | ✅ |
 | `announce` (broadcast as STAFF) | ❌ | ❌ | ❌ | ✅ | ✅ |
+| **Nameplate** overhead title above the avatar | — | ✅ | ✅ | ✅ | ✅ |
 | **Roles** see own role | ✅ | ✅ | ✅ | ✅ | ✅ |
 | see the roster / grant VIP + Friend | ❌ | ❌ | ❌ | ✅ | ✅ |
 | grant Admin | ❌ | ❌ | ❌ | ❌ | ✅ |
@@ -59,12 +63,18 @@ Friend → `Me` `Music` `Venue` · Admin → `Me` `Music` `Players` `Buffs` `Ven
 
 ## Open questions worth settling before running
 
-- `role_list` is the one place role data about *other* players reaches a client.
-  It is gated at Admin, but if nothing about other players should ever
-  replicate, drop the command and the Roles tab becomes grant-by-UserId only.
+- **Nameplates make roles public — decide this first, it cascades.** An overhead
+  title is visible to everyone by definition, so once it ships, "who is an
+  Admin" is no longer private and the earlier concern about `role_list` leaking
+  role data is moot. Keep both, or drop both; keeping the nameplate while hiding
+  the roster is a distinction without a difference. What must *still* stay
+  server-side is the UserId → role tables themselves and the permission
+  evaluation — those never replicate either way.
 - The `Me` tab's heal/god buttons will be no-ops exactly like the current
   HEAL/GODMODE ones, since `NoDamage` already makes everyone unkillable. Worth
   deciding whether VIP's perk tier should be speed/jump only.
+- Visitors get no plate in this spec, so a title reads as something earned and
+  the room stays uncluttered. It ships as a knob if you disagree.
 
 ---
 
@@ -213,6 +223,80 @@ instance `Remove`, `Destroy`, `Clone`, `Parent`, or `Name`.
 **`StarterPlayer/StarterPlayerScripts/PubClient`** — the delete button at
 line ~355 currently keys off `isAdmin`; switch it to `roleInfo.can.music_delete`.
 
+**`StarterPlayer/StarterPlayerScripts/PubNameplates`** — new LocalScript. An
+animated role title floating over each player's head.
+
+*Transport — no new remote.* When `RoleService` resolves or changes a rank, it
+calls `player:SetAttribute("PubRole", "VIP")` and `player:SetAttribute("PubRank", 40)`.
+Player attributes replicate to every client automatically, so late joiners,
+respawns, and live grants all work with no extra plumbing and no polling. Do
+this in exactly three places: on `PlayerAdded` after the grant store has loaded,
+and at the end of `Grant` and `Revoke`.
+
+Be deliberate that this publishes each player's role to everyone — that is
+inherent to an overhead title. It does **not** license replicating the UserId
+tables or the permission map; those stay server-side as before.
+
+*Rendering.* One `BillboardGui` per character:
+
+- `Adornee` = the character's `Head`, parented to `PlayerGui` (not the Head) so
+  teardown is a single `:Destroy()` and nothing lingers in Workspace.
+- `Size = UDim2.fromOffset(220, 44)`, `StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)`
+  so it clears Roblox's built-in name/health display instead of colliding with
+  it, `MaxDistance = 60`, `LightInfluence = 0`.
+- `AlwaysOnTop = false` — the bar is small and one room; letting geometry occlude
+  the plates keeps it from turning into a wall of floating text.
+- A `TextLabel` with the uppercase role name, a `UIGradient` for color, and a
+  `UIStroke` for an outline dark enough to read against the amber-lit interior.
+  Reuse the `AMBER` constant already in `PubAdminClient` so plates and panel
+  match.
+
+*Per-tier look — the plate should feel earned, so escalate with rank:*
+
+    Visitor  no plate at all           knob: SHOW_VISITOR_PLATE = false
+    VIP      soft cyan                 slow breathing fade, ~2.5s cycle,
+                                       text transparency 0.15 <-> 0.40
+    Friend   warm amber                shimmer: UIGradient.Offset sweeps
+                                       left to right every ~3s
+    Admin    amber into white          shimmer sweep + a 0.15-stud vertical
+                                       bob on StudsOffsetWorldSpace, ~2s
+    God      full spectrum             UIGradient.Rotation rotating
+                                       continuously, faster shimmer, a subtle
+                                       scale pulse, and a UIStroke whose
+                                       transparency breathes so it glows
+
+*Performance — this is the part that goes wrong.*
+
+- **Exactly one `RenderStepped` connection for the entire system**, iterating a
+  table of active plates. One connection per player is the trap: at a full bar
+  that is twenty-odd handlers doing identical math every frame.
+- Drive every effect from one accumulating `t` with cheap `math.sin` and modulo.
+  No per-plate `TweenService` chains, no per-plate `task.spawn` loop.
+- Animate **client-side only**. CLAUDE.md already records why this matters: the
+  party-light loop is deliberately throttled to ~12fps because server-side color
+  changes replicate to every client. A server-driven gradient would be that same
+  mistake at 60fps, for every player at once.
+- Skip the per-frame work for any plate whose `Adornee` is nil or whose distance
+  exceeds `MaxDistance`.
+
+*Lifecycle.*
+
+- Build on `Players.PlayerAdded` → `CharacterAdded`, and also for players already
+  present when the script starts — the LocalScript will usually run after other
+  players have joined.
+- A respawn destroys the Head, so rebuild on every `CharacterAdded` instead of
+  trying to reuse the old GUI.
+- Listen to `player:GetAttributeChangedSignal("PubRole")` and restyle in place, so
+  a live `role_grant` visibly upgrades the plate **without a respawn**. That is
+  the moment worth demoing; make sure it actually works.
+- Tear down on `PlayerRemoving` *and* remove the entry from the active-plates
+  table, or the single RenderStepped loop leaks references to departed players.
+- The bartender NPC is not a `Player` and gets no plate. If you want one, give it
+  a static plate with no motion rather than wiring NPCs into the player loop.
+
+Same naming trap as everywhere else: never name an instance `Name`, `Parent`,
+`Remove`, `Destroy`, or `Clone`.
+
 ## Working method
 
 Stop any playtest before editing — `start_stop_play(false)`, then
@@ -234,6 +318,14 @@ for success.
    `Me` tab only. Restore it to `"God"` afterward.
 5. Confirm a rank cannot act on an equal rank: two Admin-ranked UserIds, one
    tries to kick the other.
+6. `screen_capture` during play and confirm the plate sits clear of the built-in
+   Roblox name display rather than overlapping it, and that it is legible against
+   the dark interior.
+7. From the `Server` datamodel, change your own `PubRole` attribute and confirm
+   the plate restyles live, without a respawn.
+8. Confirm the nameplate system holds exactly one `RenderStepped` connection
+   regardless of player count, and that leaving a player removes its entry from
+   the active-plates table.
 
 Report what you verified and what you did not. Do not add a Rojo or filesystem
 workflow — the owner chose Studio-only deliberately.
