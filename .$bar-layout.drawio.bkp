@@ -1,0 +1,167 @@
+<mxfile host="app.diagrams.net" agent="claude-code" version="24.0.0">
+  <diagram id="neyshi-bar-plan" name="Neyshi BAR — floor plan">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="Structure" parent="0" />
+        <mxCell id="L2" value="Fixtures" parent="0" />
+        <mxCell id="L3" value="Dance floor" parent="0" />
+        <mxCell id="L4" value="Ceiling (beams + pendants)" parent="0" visible="0" />
+        <mxCell id="L5" value="Annotations" parent="0" />
+
+        <!-- ============================================================
+             SCALE: 1 stud = 10 px.   drawio_x = 10*RobloxX + 350
+                                      drawio_y = 250 - 10*RobloxZ
+             Roblox +X is right, +Z is UP the page (north / the bar end).
+             Interior clear volume: X -30..30, Z -40..20, Y 0..16.
+             ============================================================ -->
+
+        <!-- ==========STRUCTURE ========== -->
+        <mxCell id="floorplate" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3B2B22;strokeColor=none;opacity=40;" vertex="1" parent="1">
+          <mxGeometry x="50" y="50" width="600" height="600" as="geometry" />
+        </mxCell>
+
+        <mxCell id="wall-north" value="WallNorth" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#5A5A5A;strokeColor=#2F2F2F;fontColor=#FFFFFF;fontSize=8;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="620" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="wall-west" value="WallWest" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#5A5A5A;strokeColor=#2F2F2F;fontColor=#FFFFFF;fontSize=8;horizontal=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="10" height="620" as="geometry" />
+        </mxCell>
+        <mxCell id="wall-east" value="WallEast" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#5A5A5A;strokeColor=#2F2F2F;fontColor=#FFFFFF;fontSize=8;horizontal=0;" vertex="1" parent="1">
+          <mxGeometry x="650" y="40" width="10" height="620" as="geometry" />
+        </mxCell>
+        <mxCell id="wall-southa" value="WallSouthA" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#5A5A5A;strokeColor=#2F2F2F;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="650" width="270" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="wall-southb" value="WallSouthB" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#5A5A5A;strokeColor=#2F2F2F;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="1">
+          <mxGeometry x="390" y="650" width="270" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="door" value="DOOR 8w x 10h" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#C9922E;strokeColor=#7A5A18;fontColor=#1A1208;fontSize=8;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="310" y="650" width="80" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="oldwall" value="old south wall (was Z -20.5)" style="endArrow=none;dashed=1;html=1;strokeColor=#9E9E9E;strokeWidth=1;fontSize=8;fontColor=#9E9E9E;dashPattern=8 8;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="50" y="450" as="sourcePoint" />
+            <mxPoint x="650" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ==========FIXTURES ========== -->
+        <mxCell id="counter" value="COUNTER&#10;bar, shelves, 88 bottles, stools&#10;X -28..4  Z 4..20" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#8B5A2B;strokeColor=#4E3115;fontColor=#FFFFFF;fontSize=9;verticalAlign=top;spacingTop=4;" vertex="1" parent="L2">
+          <mxGeometry x="70" y="50" width="320" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="duckboard" value="Duckboard" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#6B4420;strokeColor=#3E2711;fontColor=#E8D7C3;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="70" y="70" width="320" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="staff" value="Staff" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#57381A;strokeColor=#30200E;fontColor=#E8D7C3;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="210" y="70" width="40" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="jukebox" value="JUKEBOX&#10;emitter (23, 4, 16)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#7B4B9E;strokeColor=#452A5B;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="548" y="40" width="64" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="fireplace" value="FIREPLACE" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#B0413E;strokeColor=#66231F;fontColor=#FFFFFF;fontSize=8;horizontal=0;" vertex="1" parent="L2">
+          <mxGeometry x="612" y="245" width="39" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="booth-sw" value="Booth&#10;2 seats" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#A9743F;strokeColor=#5E3F20;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="124" y="351" width="72" height="98" as="geometry" />
+        </mxCell>
+        <mxCell id="booth-se" value="Booth&#10;2 seats" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#A9743F;strokeColor=#5E3F20;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="504" y="351" width="72" height="98" as="geometry" />
+        </mxCell>
+        <mxCell id="pubtable-w" value="PubTable&#10;3 seats" style="ellipse;whiteSpace=wrap;html=1;fillColor=#A9743F;strokeColor=#5E3F20;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="144" y="218" width="92" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="pubtable-e" value="PubTable&#10;Tic Tac Toe&#10;3 seats" style="ellipse;whiteSpace=wrap;html=1;fillColor=#A9743F;strokeColor=#5E3F20;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="454" y="198" width="92" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="spawn" value="SPAWN&#10;6x6" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#3E7B41;strokeColor=#7ED47F;dashed=1;fontColor=#FFFFFF;fontSize=8;" vertex="1" parent="L2">
+          <mxGeometry x="320" y="380" width="60" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- ==========DANCE FLOOR ========== -->
+        <mxCell id="df-trim" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#30201A;strokeColor=#5E3F20;" vertex="1" parent="L3">
+          <mxGeometry x="226" y="446" width="248" height="168" as="geometry" />
+        </mxCell>
+        <mxCell id="df-tiles" value="DANCE FLOOR&#10;24 x 16 studs&#10;96 tiles, 12 x 8 grid of 2-stud tiles&#10;top at y = 0.22 (raised 0.02 off the floor)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#241F3D;strokeColor=#C740E0;strokeWidth=2;fontColor=#E8B6F5;fontSize=9;verticalAlign=top;spacingTop=6;" vertex="1" parent="L3">
+          <mxGeometry x="230" y="450" width="240" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="discoball" value="" style="ellipse;whiteSpace=wrap;html=1;fillColor=#E040FB;strokeColor=#FFFFFF;strokeWidth=2;" vertex="1" parent="L3">
+          <mxGeometry x="335" y="515" width="30" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="discoball-lbl" value="DISCO BALL&#10;(0, 12.5, -28)&#10;hangs from the X=0 beam" style="text;html=1;align=left;verticalAlign=middle;fontSize=8;fontColor=#E8B6F5;" vertex="1" parent="L3">
+          <mxGeometry x="372" y="515" width="130" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- ==========CEILING (hidden layer) ========== -->
+        <mxCell id="beam1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#4E3115;strokeColor=#2A1A0B;opacity=70;" vertex="1" parent="L4">
+          <mxGeometry x="100" y="80" width="20" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="beam2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#4E3115;strokeColor=#2A1A0B;opacity=70;" vertex="1" parent="L4">
+          <mxGeometry x="220" y="80" width="20" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="beam3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#4E3115;strokeColor=#2A1A0B;opacity=70;" vertex="1" parent="L4">
+          <mxGeometry x="340" y="80" width="20" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="beam4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#4E3115;strokeColor=#2A1A0B;opacity=70;" vertex="1" parent="L4">
+          <mxGeometry x="460" y="80" width="20" height="580" as="geometry" />
+        </mxCell>
+        <mxCell id="beam5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#4E3115;strokeColor=#2A1A0B;opacity=70;" vertex="1" parent="L4">
+          <mxGeometry x="580" y="80" width="20" height="580" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p1" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="119" y="329" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p2" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="119" y="199" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p3" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="259" y="329" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p4" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="259" y="199" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p5" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="419" y="329" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p6" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="419" y="199" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p7" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="559" y="329" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p8" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="559" y="199" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p9" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="119" y="119" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p10" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="209" y="119" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p11" value="" style="ellipse;html=1;fillColor=#FFD37A;strokeColor=#8A6D1A;" vertex="1" parent="L4"><mxGeometry x="299" y="119" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p12" value="" style="ellipse;html=1;fillColor=#FFE9B0;strokeColor=#C79A2A;strokeWidth=2;" vertex="1" parent="L4"><mxGeometry x="119" y="499" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p13" value="" style="ellipse;html=1;fillColor=#FFE9B0;strokeColor=#C79A2A;strokeWidth=2;" vertex="1" parent="L4"><mxGeometry x="559" y="499" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p14" value="" style="ellipse;html=1;fillColor=#FFE9B0;strokeColor=#C79A2A;strokeWidth=2;" vertex="1" parent="L4"><mxGeometry x="119" y="579" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="p15" value="" style="ellipse;html=1;fillColor=#FFE9B0;strokeColor=#C79A2A;strokeWidth=2;" vertex="1" parent="L4"><mxGeometry x="559" y="579" width="22" height="22" as="geometry" /></mxCell>
+        <mxCell id="ceiling-note" value="Beams: 5 at X = -24, -12, 0, 12, 24 (2 wide, y 14.8..16, Z -41..17)&#10;Pendants: 15, bulbs at y 12.3 / 9.8. The 4 outlined ones are the new south bay." style="text;html=1;align=left;fontSize=8;fontColor=#8A6D1A;" vertex="1" parent="L4">
+          <mxGeometry x="50" y="662" width="420" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- ==========ANNOTATIONS ========== -->
+        <mxCell id="origin" value="" style="ellipse;html=1;fillColor=#FF0000;strokeColor=none;" vertex="1" parent="L5">
+          <mxGeometry x="346" y="246" width="8" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="origin-lbl" value="origin (0,0)" style="text;html=1;align=left;fontSize=8;fontColor=#FF5555;" vertex="1" parent="L5">
+          <mxGeometry x="357" y="243" width="70" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="compass" value="+Z  (north / bar end)" style="text;html=1;align=center;fontSize=9;fontStyle=1;fontColor=#888888;" vertex="1" parent="L5">
+          <mxGeometry x="270" y="16" width="160" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="axis-x" value="+X" style="text;html=1;align=center;fontSize=9;fontStyle=1;fontColor=#888888;" vertex="1" parent="L5">
+          <mxGeometry x="668" y="340" width="30" height="18" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dim-w" value="60 studs interior (X -30 .. 30)" style="endArrow=classic;startArrow=classic;html=1;strokeColor=#888888;fontSize=9;fontColor=#888888;" edge="1" parent="L5">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="50" y="678" as="sourcePoint" />
+            <mxPoint x="650" y="678" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="dim-d" value="60 studs interior (Z -40 .. 20)" style="endArrow=classic;startArrow=classic;html=1;strokeColor=#888888;fontSize=9;fontColor=#888888;horizontal=0;" edge="1" parent="L5">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="22" y="50" as="sourcePoint" />
+            <mxPoint x="22" y="650" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="title" value="Neyshi BAR — floor plan" style="text;html=1;align=left;fontSize=16;fontStyle=1;fontColor=#E0A660;" vertex="1" parent="L5">
+          <mxGeometry x="40" y="700" width="300" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" value="placeId 121896102770274 &#183; interior 60 x 60 x 16 studs &#183; ceiling underside y = 16, beams to y = 14.8&#10;&#10;SCALE  1 stud = 10 px.   drawio_x = 10*RobloxX + 350     drawio_y = 250 - 10*RobloxZ&#10;To convert back:          RobloxX = (x - 350) / 10        RobloxZ = (250 - y) / 10&#10;&#10;Roblox +X runs right, +Z runs UP this page. The bar counter is north; the door is south.&#10;&#10;LAYERS (Edit &#8250; Layers)   Structure &#183; Fixtures &#183; Dance floor &#183; Ceiling (hidden by default) &#183; Annotations&#10;&#10;The building is SEALED — no windows, no exit. If you move anything on the Structure layer,&#10;the raycast/shapecast seal proof has to be re-run (see CLAUDE.md)." style="text;html=1;align=left;verticalAlign=top;fontSize=9;fontColor=#B8A894;spacingTop=4;" vertex="1" parent="L5">
+          <mxGeometry x="40" y="728" width="620" height="160" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
