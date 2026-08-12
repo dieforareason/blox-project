@@ -47,32 +47,44 @@ ServerScriptService/
   NoGear             Script  — strips any BackpackItem (gear) from players
   NoDamage           Script  — makes everyone unkillable
   EmoteService       Module  — dance/emote playback, server-side so the rank gate is real
+  ScreenService      Module  — the club's LED wall: text, effect, colour, filtering, persistence
   Admin/
     AdminConfig      Module  — role data + permission table. SERVER ONLY, never replicated
     RoleService      Module  — rank resolution, runtime grants, bans, persistence
+    TitleService     Module  — cosmetic overhead titles. Carries NO rank; God-only to set
     AdminService     Module  — validates and dispatches every admin command; owns the /re /res /rejoin chat commands
 
 ReplicatedStorage/
   PubRemotes/                — see contract below
   PubModules/DefaultPlaylist — SEED ONLY, not the live playlist
   PubModules/EmoteCatalog    — 241 dances + 62 emotes, PRUNED to what actually loads
+  PubModules/BeatReader      — shared loudness→level+beat reader; PubClub and PubScreen only
 
 StarterPlayer/StarterPlayerScripts/
   PubClient          Local   — jukebox panel (now-playing, tracks, audio ID, volume); owns the left HUD rail
   PubAdminClient     Local   — staff panel (tabs built from the server's capability map)
-  PubNameplates      Local   — overhead name + animated role title, from a Player attribute
+  PubNameplates      Local   — overhead name, animated role title, custom title chip; all from Player attributes
   PubDisco           Local   — dance floor + ball animation, from a DanceFloor attribute
   PubEmotes          Local   — dancer-glyph rail button → DANCE / EMOTE / FAVORITES picker
+  PubStage           Local   — live-room lighting rig, from a Rig attribute
+  PubClub            Local   — club floor squares + rig, from a Rig attribute
+  PubScreen          Local   — club LED wall text animation, from Screen attributes
 
 Workspace/Bar/
-  Structure  walls, floor, ceiling, beams    Counter  bar, shelves, 88 bottles, stools
-  Seating    booths, pub tables              Props    Fireplace, Jukebox
-  Lights     15 pendants                     Door     frame + plaque only — the gate is OPEN
+  Structure  walls, floor, ceiling, 9 beams   Counter  bar, shelves, 88 bottles, stools
+  Seating    booths, pub tables               Props    Fireplace, Jukebox
+  Lights     23 pendants                      Door     frame + plaque only — the gate is OPEN
   DanceFloor 96 tiles, trim, disco ball
-  Gallery/   south room, through the gate
-    Structure  floor, ceiling, 3 walls, wainscot   Art     8 framed empty canvases + picture lights
-    Lights     9 downlights (NOT Bar.Lights)       Props   BookCabinet, GrandPiano, PianoBench
-    SoundEmitter  own looped ambience
+  LiveRoom/  south room, through the south gate
+    Structure  floor, ceiling, 3 walls, wainscot   Stage     deck, stairs, NEYSHI LIVE backdrop
+    Lights     9 downlights (NOT Bar.Lights)       Backline  drums, amps, mics, wedges, piano
+    Rig        2 trusses, 12 par cans              PA        2 speaker stacks
+    Crowd      2 rails, 4 high-tops, 4 gig posters
+  Club/      west room, through the west gate — NO Lights folder, by design
+    Structure  floor, ceiling, 3 walls, skirt      Floor     70x70 line-square, 80 segments + deck
+    Screen     bezel, panel + SurfaceGui, edges    Rig       64x64 ceiling square, cove, 14 battens,
+                                                             2 laser projectors x 7 rays (PARKED, off),
+    Furniture  DJ booth, 4 banquettes, 6 high tables, service bar, 2 trusses, 12 cans
 
 ServerStorage/BottleTemplates/  5 AI-generated MeshParts, cloned onto the shelves
 ```
@@ -95,6 +107,22 @@ Each player's role is published as the replicated attributes `PubRole` and `PubR
 
 Those attributes live on the `Player`, so they **survive a respawn untouched**. That is worth remembering when a title goes missing: the rank is server-side and re-checked per call, so *admin commands still working while the title has vanished* is not a contradiction — it localises the fault to `PubNameplates`, never to `RoleService`. That is exactly how the respawn bug in the gotchas below was diagnosed.
 
+### Custom titles are decoration, not rank
+
+`TitleService` hangs a short line of text and a highlight colour over any player's head. **It carries no authority whatsoever**: `RoleService` never reads it, no entry in `Permissions` consults it, and `CapabilitiesFor` is untouched by it. A titled Visitor is still a Visitor. The only knob is `Permissions.title = 100` — the command that *sets* one is God-only; the title itself grants nothing. Keep it that way, or the panel becomes two competing sources of truth about what a player may do.
+
+It rides the existing `RunAdminCommand` remote as the `title` command (`{userId, text, color}`, or `{userId, clear = true}`) and comes back as the player attributes **`PubTitle`** (string) and **`PubTitleColor`** (Color3) — the same no-remote, no-polling trick `PubRole`/`PubRank` and `PubEmoteFavs` use. **It added no new remote.** Two consequences follow from the attributes living on the `Player` rather than the character: a title survives a respawn, a `/re` and a `/res` untouched, and a client reads someone's current title straight off the `Player` object — which is how the panel's editor opens on the existing value instead of a blank box that would silently overwrite it.
+
+Persistence is DataStore `PubTitles`, key `u_<UserId>`, value `{text, r, g, b}`, with the usual `pcall` degradation to session-only. A title set while the `GetAsync` is still in flight **wins over the loaded one** (`touched[userId]`), the same hazard emote favourites solve by merging: the read yields, and staff work done inside that window is newer than anything on disk.
+
+Text is **filtered server-side** with `FilterStringAsync` + `GetNonChatStringForBroadcastAsync`, exactly as `announce` is — it is author-written text that everybody in the room can read. It is also stripped of control characters and cut to `MAX_LEN` **on a UTF-8 character boundary**, because `sub()` through the middle of a codepoint renders as a broken glyph.
+
+The plate draws it as a **filled pill that hugs its own text** (`AutomaticSize.X`), in a chip slot the plate **reserves at all times** — so `PubNameplates` is now three slots and 72px tall (chip 0..20, role 22..41, name 41..63) for a titled God and an untitled Visitor alike. Reserving it unconditionally is the point: granting or clearing a title never moves anybody's name. The chip drops into the role line's slot when there is no role to sit above, so a titled Visitor gets a pill tight over their name instead of one floating above an empty gap.
+
+An earlier version hung the chip *above* the plate at a negative Y to avoid growing it. That silently draws nothing — see the `BillboardGui` clipping gotcha below.
+
+The pill's `BackgroundColor3` stays **white** and a `UIGradient` carries the colour, so the shimmer reads as a highlight sweeping across it. Tinting a coloured background *with* a coloured gradient multiplies the two and comes out muddy. Text colour is chosen from the chip's luminance (ink on pale, cream on deep), so a title in navy is still readable.
+
 ### Remote contract
 
 | Remote | Direction | Notes |
@@ -107,7 +135,7 @@ Those attributes live on the `Player`, so they **survive a respawn untouched**. 
 | `PlaylistChanged` (RE) | S→all | broadcast when tracks are added/deleted |
 | `OpenJukebox` (RE) | S→one | ProximityPrompt fired; open the picker |
 | `RequestMusic` (RE) | C→S | multiplexed: `play` `skip` `stop` `custom` `add` `delete` `reset` |
-| `RunAdminCommand` (RE) | C→S | admin panel commands |
+| `RunAdminCommand` (RE) | C→S | admin panel commands, including `title`, `club`, `club_mode` and `screen` — no separate remote for any of them |
 | `RequestEmote` (RE) | C→S | `play` (animation id) / `stop` / `fav` / `unfav` |
 | `AdminFeedback` / `AudioResult` (RE) | S→one | toast text / ID-validation result |
 
@@ -191,27 +219,133 @@ The jukebox button paints from `picker.Visible` rather than a flag of its own, s
 
 **Both glyphs are drawn from rotated `Frame`s, never an image.** Every "dance icon" decal id on the Creator Store reports `AssetFetchStatus.Failure` when assigned to `ImageLabel.Image` — decal ids do not resolve for that property here, and inserting one only hands back a `Texture` pointing at the same dead id. Drawn glyphs always render and cannot be moderated away. Plain `Frame`s are not `Active`, so clicks fall through to the button underneath them.
 
-### The south gallery
+### The live room
 
-A second room hangs off the south wall: interior **X −30..30, Z −75..−41**, 60 × 34 studs, ceiling underside at **y = 24**, matching the pub. The venue is now 95 studs north–south.
+The south room **was a gallery** — eight deliberately empty canvases, a book cabinet and a 3×-oversized piano in a beige box. It read as exactly that: nothing to do, nothing to look at. It is now a live-music room.
 
-Canvases are **10 × 7 centred at y = 9.5**, sized for the tall room — at the original 7 × 5 they read as postcards. The side-wall slots (`EastNorth` Z −50, `EastSouth` Z −66, `WestNorth` Z −47, `WestSouth` Z −69) are spaced so the wider frames clear each other, the book cabinet at Z −63.5..−52.5, and the divider corner. Widen them further and they will start colliding.
+Interior **X −30..30, Z −89..−41**, 60 × 48 studs, ceiling underside at **y = 24**, matching the pub. The venue is 109 studs north–south. The south wall moved out **14 studs** from Z −75.5 to Z −89.5, and *that new strip is the stage* — so the whole original gallery footprint survives as crowd space instead of being eaten by the platform.
 
-The gallery's 9 downlights are **flush ceiling fixtures, so they rose with the ceiling** and their output was raised to cover the longer drop (`Brightness` 2.4, `Range` 50) — the opposite call to the pub's pendants, which are hanging lamps and kept their height on longer cords instead.
+**The gate is 16 wide, not 8.** Widening it is what puts the stage in view from the pub's dance floor, and it is a seven-part edit rather than one: `WallSouthA`/`B` (27 → 23 wide, recentred at X ∓19.5), `DoorHeader` (8 → 16), `FrameL`/`R` (X ∓4.4 → ∓8.4), `FrameTop` (9.6 → 17.6), `WainSA`/`SB` on the pub side and `WainNA`/`NB` on the live-room side. `Bar.Door` still contains **only** `Plaque` — do not "restore" the barrier.
 
-**The gate was already there.** `Bar.Door.Barrier` was the plug sealing the 8 × 10 doorway and the `Leaf` assemblies were the decorative doors; opening the gate meant deleting them. `Structure.FrameL/R/Top` and `Door.Plaque` stay, so the frame still reads as a doorway. `Bar.Door` now contains **only** `Plaque` — do not "restore" the barrier.
+The live room's north wall is the pub's original **brick** south wall while its other three are concrete. That is deliberate and left alone: it reads as a room added onto the original building.
 
-The gallery's north wall is the pub's original **brick** south wall while its other three are concrete. That is deliberate and left alone: it reads as a room added onto the original building.
+`Stage/Deck` tops out at **y = 3**, X −16..16, Z −89..−75, with two 3-rise stairs at X ±11 and the `NEYSHI LIVE` backdrop on the south wall (`SurfaceGui`, `Face = Back`, because the room is on the wall's +Z side). `Backline` holds the drum kit — its `Seat` stool turned 180°, since an unrotated Seat faces −Z and the drummer has to face the room — plus amp stacks, three mic stands, two monitor wedges and the piano.
 
-**The lighting isolation is structural, not a flag.** `Bar.Gallery.Lights` is a *sibling* of `Bar.Lights`, and `AdminService.bulbs()` only scans `Bar.Lights:GetChildren()` for a child named `Bulb`. The gallery's lamps are additionally named **`Lamp`, not `Bulb`**, so even an accidental reparent could not enlist them. Verified: `party` recolours the pub's 15 bulbs and leaves all 9 gallery lamps untouched.
+**The piano was resized, not rebuilt.** The generated mesh came back **10.70 × 13.52 × 12.58**, roughly 3× life size, which is most of why the gallery looked wrong; `body_geom.Size` is now assigned a uniform **0.40** of that. Do not try to recolour it — the baked `TextureID` is what carries the keys and the gold interior.
 
-What *cannot* be isolated is `Lighting.Ambient`, which `applyHouseLevel` sets globally — turning the disco on drags it from `26,19,15` to `17,12,9` in the gallery too. Roblox has no per-room lighting. The gallery's own lamps dominate, so it is a dip, not a blackout.
+**The rig follows the disco floor's contract exactly.** `Bar.LiveRoom.Rig` carries **`StageOn`** (bool, forced false on boot) and **`StageMode`** (1–3, repaired only when invalid), and `PubStage` animates it client-side on `Heartbeat`, so nothing crosses the wire per frame and a late joiner reads current state straight off the attributes. It added **no new remote**.
 
-**Audio crosses over on distance, by design.** The jukebox emitter is at `(23, 4, 16)` (min 55 / max 110); the gallery's own `SoundEmitter` sits deep at `(0, 5, −62)` (min 18 / max 42). Measured: at the bar's centre the jukebox is full and the ambience is silent; at the gate the jukebox has just begun to fade and the ambience is at full; at the piano the jukebox is far down its curve. Both share the `PubMusic` `SoundGroup`, so the player's one volume slider governs both.
+`PubStage` is a **separate script, not a branch inside `PubDisco`**. That loop is gated on `DiscoOn` alone and is carefully tuned; folding a second rig in would mean restructuring its connect/disconnect around `discoOn or stageOn`. The price is the beat reader existing twice — lift it into a shared `PubModules/BeatReader` only if that ever actually bites.
 
-The track is **Neo-Classical Starlight** (`109752772044190`, DistrokidOfficial), verified with the two-stage check — `GetProductInfo` type 3 *and* `PreloadAsync` Success. `Start()` plays it at boot at `GALLERY_DEFAULT_VOLUME` and is authoritative; staff toggles are **not** persisted, so a restart is always a way back, exactly like `DEFAULT_PLAYBACK_SPEED`.
+| # | Mode | How it works |
+|---|---|---|
+| 1 | `WASH` | every can on one drifting hue, swelling with the music |
+| 2 | `CHASE` | a lit window sweeps across the room, faster on the beat |
+| 3 | `SLAM` | every can jumps to a new hue on each beat, same hysteresis as `PULSE` |
 
-**The eight canvases are empty on purpose.** Each `Art/<slot>/Canvas` carries a pre-aimed `Decal` named `Art` with an empty `Texture`. Hanging real art is one assignment per slot — `Canvas.Art.Texture = "rbxassetid://<id>"` — with no repositioning, because every canvas is aimed with `CFrame.lookAt`. `CFrame.LookVector` **is** the −Z basis and `Decal` "Front" **is** the −Z face, so all eight use `Face = Front` regardless of which wall they hang on. Probe any id with `PreloadAsync` before committing it; decal ids are exactly as unreliable as the audio and animation ids elsewhere in this file.
+`CHASE` sweeps in **normalised world X, not slot order**, so the front truss and the back truss light together at the same point across the room rather than the back four chasing along after the front eight.
+
+**The look is carried by Neon geometry, not by lights — this is the load-bearing discovery.** Twelve `SpotLight`s aimed at one deck exceeded what Roblox will actually render: with three enabled the room was measurably *brighter* than with all twelve. So every can drives a Neon `Beam` shaft and a `Pool` disc laid flat on whatever it hits, and only the **front eight** keep a real light at all. Beam and pool transparency must stay high (`0.975 → 0.90` and `0.955 → 0.85`): Neon ignores scene lighting and `Lighting` carries a `BloomEffect`, so a beam at 0.6 renders as a solid coloured slab rather than a shaft of light. Both are `CanQuery = false`, so they cannot be picked up by the seal proof or by the raycasts that verify the rig's own aim.
+
+Every lens is named **`Lamp`, never `Bulb`**, and `Rig` is a *sibling* of `LiveRoom.Lights` — `AdminService.bulbs()` only scans `Bar.Lights:GetChildren()` for a child named `Bulb`, so neither the rig nor the room's 9 downlights can be enlisted by `party`. Re-verified after the rebuild: `party` recoloured **15/15** pub bulbs and **0/9** live-room lamps.
+
+**`stage` dims this room's own lamps and nothing else.** `setStage` deliberately does not call `applyHouseLevel`, which drives `Lighting.Brightness` and `Lighting.Ambient` globally and would black out the pub next door. Roblox still has no per-room lighting; dimming the room's own lamps is as local as this gets. `ROOM_LAMP_SHOW` is **0.45**, measured rather than guessed: at 0.18 the crowd floor rendered as pure black and the rig could not lift it, for the light-budget reason above.
+
+**One jukebox feeds the whole venue.** The room's own `SoundEmitter`, its Neo-Classical Starlight ambience and the `gallery_music` command are all gone — every rig beat-syncs to `PlaybackLoudness`, so each room has to hear the track its lights are following. `MusicService.Start()` sets `RollOffMin`/`Max` to **55 / 420**.
+
+The emitter rode the bar north to **(23, 4, 56)** when the pub grew, and the venue now spans X −151..50 / Z −89..60. Modelling `InverseTapered` as `min(min/d, ((max−d)/(max−min))²)`:
+
+| distance from the emitter | 24 bar | 51 pub centre | 87 dance floor | 132 club centre | 178 LED wall | 196 club SW | 140 stage |
+|---|---|---|---|---|---|---|---|
+| max = 200 (old) | 1.00 | 1.00 | 0.44 | 0.22 | 0.02 | ~0.00 | 0.17 |
+| max = 420 (now) | 1.00 | 1.00 | 0.71 | 0.42 | 0.31 | 0.28 | 0.39 |
+
+420 is a **ceiling, not a guess**: past it the `min/d` term dominates everywhere in the venue, so raising it further changes nothing. Nothing inside the 55-stud min changes either, so the bar and the dance floor sound exactly as they did; only the long tail opens up.
+
+**`PlaybackLoudness` is not distance-attenuated.** It is the Sound's raw playback amplitude, identical everywhere, so `PubDisco`, `PubStage` and `PubClub` all beat-sync identically no matter which end of a 201-stud venue they are animating. Rolloff governs only what players *hear* — never treat a quiet room as a reason the lights are out of sync.
+
+**Gig posters and the backdrop use `SurfaceGui` text, never decals.** Four boards on the side walls carry invented band names. Side-wall `Face` is `Right` on the west wall and `Left` on the east — the Front = −Z rule only settles the end walls. Decal ids are exactly as unreliable as the audio and animation ids elsewhere in this file, which is why none are used here.
+
+The stage-front rails sit **only at the outer edges** (X −18..−14 and 14..18). A full barrier would wall off the stairs, and the whole point of a stage players can stand on is that they can get onto it.
+
+### The club
+
+The third room, west of the pub through a **24-wide gate** in `WallWestA`/`WallWestB`. Interior **X −151..−51, Z −40..60** — 100 × 100, matching the enlarged pub, ceiling underside at **y = 24** like everywhere else.
+
+It went west because the pub's north wall is full: the back bar spans X −27..3 and the jukebox X 20..26.5, leaving ~17 studs of clear wall — not enough for a proper gate without relocating a signature prop. The west wall was completely clear from Z −41 to 21, so it took a wide centred gate for free.
+
+**The glowing line-squares are the whole point — one on the floor, one on the ceiling.**
+
+- `Club.Floor.Square` — **70 × 70**, centred (−100, 10), X −135..−65, Z −25..45. 4,900 sq studs of dance floor, one stud clear of the DJ step at X −136. A dark polished `Deck` panel sits inside it so the area reads as a surface rather than an empty gap inside a glowing border.
+- `Club.Rig.Ceiling` — **64 × 64**, same centre, X −132..−68, **Z −22..42**, at y 23.7, with a dark `Shroud` frame just outside and below it so it reads as a recessed light well.
+
+Those Z edges are **chosen, not rounded**. The truss drops sit at X −124/−92 and Z −18/−2/14/30, so the ring threads between all eight of them — closest clearance 4 studs. Pick any other size and the rig has to move. The `Shroud` is deliberately a **frame, not a filled panel**: a filled one would be pierced by every drop.
+
+Floor segments sit at **y 0.02..0.30**, proud of the floor, and the `Deck` at 0.01..0.11 — the same lift the pub's tiles use, for the same z-fighting reason. **Nothing here may be coplanar with the floor top at y 0.** Widening the segments once pushed their inner face past the deck's edge and the two interpenetrated along the whole perimeter, rendering as a stripe; the deck is now 68 wide against inner faces at ∓134.35/−65.65, a 0.35-stud gap.
+
+**Each square is built from SEGMENTS, not four long tubes** — floor 80 (20 per side), ceiling 64 (16 per side) — and **every segment carries its perimeter position 0..1 as attribute `T`**. That is load-bearing twice over:
+
+- it is what lets `CHASE` run a light *around* an outline at all;
+- it is what makes `SWEEP` genuinely spatial. Four long tubes each span a whole side, so an X-keyed sweep could only ever flash all of them at once. This is why the earlier nine-nested-ring floor had to fake its sweep through the battens.
+
+`T` is baked into the part rather than derived from `GetChildren()` order, which is not guaranteed.
+
+**There is no `Club.Lights` folder, and that is deliberate — do not "fix" it.** The Neon lines *are* the house light. With the show off `PubClub` still paints every line and leaves the 8 SpotLights on, rather than reverting material to plastic and disabling lights the way `PubDisco` does. The room is never dark, and there is nothing for the server to dim — so `Commands.club` flips one attribute and nothing else, where `Commands.stage` also drops its room's lamps.
+
+**The house state is a different palette, not a dim version of the show.** With the show off the room is neutral **cool grey work light** — lines `#767E92`, spotlights `#E1E6F0` at brightness 3.2 — the way a real venue looks with the house lights up and nothing on. `paintIdle()` therefore paints explicitly and does **not** go through `tone()`, because the house palette sits deliberately *outside* the violet band. Measured separation: house saturation **0.19**, show **0.59–0.64**. Keeping idle inside the band left the room reading as barely lit and wasted the contrast — grey → violet is a far bigger jump than navy → violet.
+
+⚠ **Both halves of that were reached by overshooting, so do not "restore" the bright version.** Lines at `#969EB2` with spotlights at brightness 14 produced a flat, blown-out white box. Two compounding causes: the surfaces had just been lifted ~2× to the grey set, *and* Neon is emissive at full strength under a `BloomEffect`, so a pale grey line flares to white — the same trap that first made the pub's disco ball read as a plain white orb. When the surfaces get lighter, the lights must come **down**, not up: `LIGHT_IDLE`/`LIGHT_PEAK` were halved to `4`/`16` at the same time for exactly this reason.
+
+Three consequences follow:
+
+- `party` isolation is **structural, not a naming convention**. The live room needs its lenses called `Lamp`-not-`Bulb` to stay out of `bulbs()`; the club contains no instance named `Bulb` at all. Measured: `party` recoloured **23/23** pub bulbs and **0/202** club Neon parts.
+- There is no `CLUB_DIMS_ROOM` / `ROOM_LAMP_SHOW` pair to keep in sync.
+- `setClub` **must not call `applyHouseLevel`** — that drives `Lighting.Brightness` and `Lighting.Ambient` globally and would black out the pub *and* the live room.
+
+**The club's cans draw no light at all, unlike `LiveRoom.Rig` — no `Beam`, no `Pool`.** Both were tried and both were removed, for opposite reasons:
+
+- the vertical `Beam` shafts read as almost nothing across a 100-wide room at the transparency Neon + Bloom demands (0.975), so they were pure clutter;
+- the `Pool` discs had the opposite problem — at 12 studs across they read as **big glowing circles lying on the floor**, an obvious object rather than a light spill.
+
+So a club can is `Housing` + `Lens` only, and **the 8 real SpotLights do all the spreading.** That is why they are wide and hard-driven — `Angle 150`, `Range 110`, brightness `8 → 34` — and why they are mounted on the **8 most spread-out cans** (Z −20/4/28/40 on each truss) rather than the 8 nearest the floor centre, which bunched them into the middle of the room. Measured coverage: **256/256 floor sample points within range of a light**, furthest point 38 studs from one. Do not re-add drawn light here to compensate for a dim room; widen the lights instead.
+
+**`Rig.Lasers` is BUILT BUT PARKED — do not treat it as live, and do not delete it.** Two projectors on the trusses at (−124, 15.6, 10) and (−92, 15.6, 10), 7 rays each. It works and was verified, but is held back pending a stronger concept than "a fan that sweeps". It is switched off in two independent ways, so neither alone can resurrect it by accident:
+
+- `PubClub.LASERS_ENABLED = false` — skips collection *and* per-frame painting;
+- every one of the 16 parts sits at `Transparency = 1` in the place file, so nothing shows even if the script never runs.
+
+`Rig.Lasers` also carries a `Disabled` attribute and a `Note` with the restore steps. **To bring it back: flip the flag and clear those transparencies.**
+
+Worth keeping from that pass, because it is the general rule: a laser is the only drawn light in this project that should be **thin and near-opaque** — `0.16` studs wide at transparency `0.72 → 0.26`. That is the exact opposite of the beam-shaft tuning, and it is why lasers read where shafts did not. Neon + Bloom turns a *wide* shape into a solid slab, which forced the shafts above 0.9 and made them invisible; a hairline ray has no such problem. **Width, not transparency, is the variable that decides which way to tune.**
+
+The sweep machinery is the fiddly part and is left intact: each projector stores its rays as offsets from its own `Head`, so a sweep is one rotation applied to the fan rather than 7 CFrames rebuilt per frame, and the two **counter-rotate** — direction read from the model *name*, not insertion order, because they register from spawned threads.
+
+**When the club looked too dark, the cause was under-driven lights, not dropped ones.** Measured before changing anything: 8 SpotLights at brightness 8 visibly lit the floor where the same 8 at 1.5 did nothing — which rules out the light-dropping failure recorded below. `Lighting.Brightness` is 0.35 globally, tuned for the pub, and cannot be raised without blowing out the other two rooms. The fix was therefore harder-driven spotlights (`7 → 30`), a `SHOW_FLOOR` floor of 0.30 so no segment sits black during a show, and lifted surface colours — **never more lights**. Run the count-the-lights test first; it distinguishes the two cases in one screenshot.
+
+**The hue is clamped to the palette band.** Everything in the room — rings, battens, cans, cove, skirt, screen glyphs — is drawn from **h ∈ [0.638, 0.732]** (#333D6D → #723EC3) at s 0.53→0.68, with **value carrying the energy** (0.42 → 1.0). The pub's disco drifts hue across the whole wheel; doing that here makes the club read as a second rainbow room instead of this palette. A sampled hue outside the band is the regression to catch.
+
+`PubClub` collects the Neon parts it does *not* specifically drive — cove, skirt, screen bezel edges, DJ desk glow, high-table rings, service-bar under-glow — into one `perimeter` group on a shared level. Decorative glow added later joins the palette for free rather than sitting at whatever colour it was built with.
+
+| # | Mode | How it works | Signature |
+|---|---|---|---|
+| — | idle | every line steady #333D6D | **1** distinct colour, nothing moving |
+| 1 | `CHASE` | a comet with a trailing tail runs around each square's perimeter — **the ceiling runs the opposite way**, so the two cross rather than tracking each other | few segments lit, head position advances |
+| 2 | `SWEEP` | a band crosses the room in normalised world X; floor, ceiling, battens and cans all light by their own X | lit set correlates with X |
+| 3 | `PULSE` | everything one colour, jumping on each beat | exactly **1** distinct colour |
+
+There is no `RIPPLE`. It existed only while the floor was nine nested rings for a wavefront to travel through, and died with them — `CHASE` replaces it.
+
+**The LED wall is `Club.Screen`** — a 40 × 20 stud panel on the west wall with a `SurfaceGui` on **`Face = Right`** (the room is on the wall's +X side; the Front = −Z rule only settles end walls). It carries four attributes: `ScreenOn`, `ScreenText`, `ScreenFx` (1 MARQUEE · 2 PULSE · 3 WAVE) and `ScreenColor`.
+
+Text is drawn as **one `TextLabel` per character** inside a `Row` frame. That is the entire reason the effects can exist — MARQUEE translates the row, PULSE scales it via a centre-anchored `UIScale`, WAVE gives every glyph its own Y offset and hue. A single wrapped `TextLabel` could do none of it.
+
+**`ScreenOn` defaults to `true` on boot**, unlike `DiscoOn`/`StageOn`/`ClubOn` which are all forced false. Those are party states that should not survive a restart; this is signage, and a blank wall in a finished room reads as broken. `ScreenService` restores text, effect and colour from the DataStore but deliberately never restores `on`.
+
+Text is **filtered server-side** with `FilterStringAsync` + `GetNonChatStringForBroadcastAsync`, exactly as `announce` and `title` are, and cut to `MAX_LEN` on a **UTF-8 character boundary**. Persistence is DataStore `PubScreen`, key `Screen`, value `{text, fx, r, g, b}`, with the usual `pcall` degradation and the same `touched` guard titles use: a message set while the boot `GetAsync` is still in flight **wins** over the loaded one.
+
+It added **no new remote** — `club`, `club_mode` and `screen` all ride `RunAdminCommand`, and all state replicates as attributes.
+
+The club's controls are **their own panel tab, not part of Venue**. Venue already builds ~442px of content into a 390px page for a God, and pages are plain `Frame`s with no scrolling; adding the club there pushes `announce` off the bottom.
 
 ### There is no permanent music HUD
 
@@ -261,19 +395,25 @@ Tiles sit at y 0.02–0.22, not flush at y=0 — see the coplanar z-fighting not
 | | `MIN_PLAYBACK_SPEED` / `MAX_PLAYBACK_SPEED` | `0.25` / `2.0` |
 | | `REQUEST_COOLDOWN` / `CUSTOM_COOLDOWN` | `1.0s` / `5.0s` |
 | | `MAX_TRACKS` | `40` |
+| | `ROLLOFF_MIN` / `ROLLOFF_MAX` | `55` / `420` — 200 left the club silent; see the venue table |
 | `AdminConfig` | `GodIds` | `8880830821` |
 | | `AdminIds` / `FriendIds` / `VipIds` | all empty |
 | | `AllowPlaceOwner` | `true` |
 | | `StudioRole` | `"God"` |
 | | `Music.custom` / `Music.reset` | `40` (VIP+) / `100` (God) |
 | | `Permissions.party` / `disco` / `disco_mode` | `60` each (Friend+) |
+| | `Permissions.stage` / `stage_mode` | `60` each (Friend+) — venue vibe, same tier as disco |
+| | `Permissions.club` / `club_mode` | `60` each (Friend+) — venue vibe, same tier as disco/stage |
+| | `Permissions.screen` | `80` (Admin+) — author-written text on a 40-stud wall; sits with `announce`, not with the vibe knobs |
 | | `Permissions.emote` | `0` — everyone. Real, not cosmetic: playback is server-side |
+| | `Permissions.title` | `100` — God only. Gates *setting* a title; the title itself grants nothing |
 | `EmoteService` | `COOLDOWN` | `0.35s` |
 | | `MAX_FAVS` | `60` per player |
 | | `FAV_SAVE_DELAY` | `3s` trailing debounce — at most one write per player per window |
 | `PubEmotes` | `MAX_ROWS` | `80` rendered matches; search narrows |
 | `AdminService` | `DISCO_DIMS_HOUSE` | `true` — disco on drops house lights to `low`, off restores `normal` |
-| | `GALLERY_DEFAULT_VOLUME` / `GALLERY_MAX_VOLUME` | `0.35` / `0.8` — boot value, and the ceiling staff can raise to |
+| | `STAGE_DIMS_ROOM` | `true` — stage on drops the live room's own 9 lamps, and nothing else |
+| | `ROOM_LAMP_NORMAL` / `ROOM_LAMP_SHOW` | `1.35` / `0.45` — 0.18 rendered the crowd floor pure black |
 | `PubDisco` | `UPDATE_HZ` / `BALL_DEG_PER_SEC` | `30` / `36` |
 | | `LOUDNESS_FLOOR` / `PEAK_DECAY` | `12` / `0.3` — measured idle baseline, adaptive peak |
 | | `DEFAULT_MODE` | `2` (Sparkle) — used when `DiscoMode` is missing or invalid |
@@ -283,9 +423,47 @@ Tiles sit at y 0.02–0.22, not flush at y=0 — see the coplanar z-fighting not
 | | `BEAT_TRIGGER` / `BEAT_RELEASE` | `0.35` / `0.15` — Pulse's beat hysteresis |
 | | `PULSE_FADE` / `PULSE_BASE_V` | `0.35s` / `0.55` |
 | | `HUE_JUMP_MIN` / `HUE_JUMP_MAX` | `0.18` / `0.55` — how far Pulse jumps per beat |
+| `PubStage` | `DEFAULT_MODE` | `1` (Wash) — used when `StageMode` is missing or invalid |
+| | `LIGHT_IDLE` / `LIGHT_PEAK` | `1.6` / `7.0` — the 8 front cans only; the back 4 have no real light |
+| | `BEAM_T_DIM` / `BEAM_T_LIT` | `0.975` / `0.90` — **do not lower**, Neon + Bloom turns a beam into a slab |
+| | `POOL_T_DIM` / `POOL_T_LIT` | `0.955` / `0.85` |
+| | `CHASE_IDLE` / `CHASE_PEAK` | `0.28` / `1.15` sweeps per second — Chase's speed knob |
+| | `CHASE_WIDTH` | `0.17` — half-width of the lit window, in normalised room X |
+| | `BEAT_TRIGGER` / `BEAT_RELEASE` | `0.35` / `0.15` — Slam's beat hysteresis, same as Pulse's |
+| `BeatReader` | `loudnessFloor` / `peakDecay` | `12` / `0.3` — same measured baseline PubDisco uses |
+| | `beatTrigger` / `beatRelease` | `0.35` / `0.15` — hysteresis, so one beat fires one event |
+| | `idleBeatEvery` | `2.5s` — with the jukebox stopped, fire on a timer so visuals still move |
+| `PubClub` | `DEFAULT_MODE` | `1` (Chase) — used when `ClubMode` is missing or invalid |
+| | palette band | h `0.638`–`0.732`, s `0.53`–`0.68`, v `0.42`–`1.0` — **the whole room, clamped** |
+| | `HOUSE_LINE` / `HOUSE_LIGHT` | `#767E92` / `#E1E6F0` — the show-off palette, deliberately OUTSIDE the violet band |
+| | `HOUSE_BRIGHTNESS` | `3.2` — was 14, which blew the room to white once the surfaces were lifted |
+| | `LIGHT_IDLE` / `LIGHT_PEAK` | `4` / `16` — halved when surfaces went grey; show still outruns the house (7.6 vs 3.2) |
+| | SpotLight `Angle` / `Range` | `150` / `110` — a near-hemisphere wash, not a spot; they must cover 100 × 100 |
+| | `SHOW_FLOOR` | `0.30` — floor never drops to black during a show, so the room reads as lit |
+| | `LASERS_ENABLED` | **`false`** — lasers are built but parked; see the club section before re-enabling |
+| | `LASER_T_DIM` / `LASER_T_LIT` | `0.72` / `0.26` — **low on purpose**; a 0.16-wide ray is the one drawn light that must be near-opaque |
+| | `LASER_SWEEP_IDLE` / `_PEAK` | `0.05` / `0.22` revolutions per second — slow, or 14 rays become strobing |
+| | `LASER_TONE` | `0.88` — pinned near the violet end of the band rather than following the room |
+| | `CHASE_IDLE` / `CHASE_PEAK` | `0.16` / `0.62` laps per second around the perimeter |
+| | `CHASE_WIDTH` / `CHASE_TAIL` | `0.055` / `0.14` of the perimeter — comet head and trailing tail |
+| | `SWEEP_IDLE` / `SWEEP_PEAK` | `0.20` / `0.85` sweeps per second across the room in world X |
+| | `SWEEP_WIDTH` | `0.15` — half-width of the lit band, in normalised room X |
+| | `PULSE_FADE` / `PULSE_BASE` | `0.35s` / `0.45` |
+| `ScreenService` | `MAX_LEN` | `32` characters (not bytes — cut on a UTF-8 boundary) |
+| | `SAVE_DELAY` | `3s` trailing debounce |
+| | `DEFAULT_TEXT` | `NEYSHI WAS HERE` — used when the store is empty or the text is cleared |
+| | `DEFAULT_COLOR` | `#723EC3` `(114, 62, 195)` |
+| `PubScreen` | `MAX_GLYPH_W` | `150px` (6 studs) — short messages go big, long ones shrink to fit |
+| | `MARQUEE_SPEED` | `260 px/sec`, scaling up to 1.5× with the beat |
+| | `PULSE_SCALE` / `PULSE_FADE` | `0.14` / `0.30s` |
+| | `WAVE_AMP` / `WAVE_SPEED` | `0.16` of canvas height / `2.4` |
+| `TitleService` | `MAX_LEN` | `24` characters (not bytes — cut on a UTF-8 boundary) |
+| | `SAVE_DELAY` | `3s` trailing debounce, flushed on `PlayerRemoving` |
+| | `DEFAULT_COLOR` | house amber `(224, 166, 96)` — used when no colour is sent |
 | `PubNameplates` | `SHOW_VISITOR_ROLE` | `false` — name still shows, title line does not |
 | | `BUILD_TIMEOUT` | `10s` to wait for a respawned `Head`/`Humanoid` to replicate |
 | | `RECONCILE_EVERY` | `3s` sweep rebuilding any live character left without a plate |
+| | `CHIP_H` / `CHIP_GAP` | `20` / `3` — custom title pill height and the gap under it |
 | `NoDamage` | `ENABLED` | `true` |
 | | `RESPAWN_COOLDOWN` | `2s` — debounces the reset-driven `LoadCharacter` |
 
@@ -297,9 +475,15 @@ Playback speed is **live and session-scoped**. Admin and God can retune it from 
 
 ## Design constraints already decided
 
-- **The building is sealed.** No exit, no Baseplate, no outside world. The gate to the gallery is an *internal* opening, so the seal proof now covers the **combined** interior — re-verified with **80,556 raycasts and 3,360 character-sized shapecasts, zero escapes**, sampling both rooms and the gate mouth itself. If you add geometry to the envelope, re-run that check.
-- **Two rooms, and they are TALL.** **Both ceilings are at y = 24** — pub raised from 16 (beams to y=22.8), gallery from 12. One height throughout the venue. Pub: X −30..30, Z −40..20. Gallery: X −30..30, Z −75..−41. They meet at the Z −40.5 wall through an 8 × 10 gate at X −4..4. The pub was 60 × 40 until the dance floor went in; the south wall moved from Z −20.5 to Z −40.5 and the whole door assembly moved with it.
-- **Raising a ceiling is not one edit.** Everything that reaches it moves too: the 5 walls, `DoorHeader` (which must still close the gap above the 10-high gate), the 5 beams, and `Fireplace.Chimney`. Everything that *hangs* from it needs a longer drop instead — see the lighting note below. Hung art has to grow with the room as well, or it reads as postcards. Re-run the seal proof afterwards. **While the two rooms topped out at different heights the strip above the divider was the fragile piece;** now that both are 24 the divider covers the seam by itself and the temporary `WallNorthUpper` filler is gone. Do not reintroduce it unless the heights diverge again.
+- **The building is sealed.** No exit, no Baseplate, no outside world. Both gates are *internal* openings, so the seal proof covers the **combined** interior of all three rooms — re-verified after the club was added with **11,934 raycasts and 1,648 character-sized shapecasts, zero escapes**, sampling every room and both gate mouths. If you add geometry to the envelope, re-run that check. Sample points that land inside solid geometry (the deck, the PA stacks, the DJ riser, the banquettes) must be **skipped, not cast from** — a ray starting inside a part proves nothing either way. 27 points were skipped on the last run.
+- **THREE rooms now, and they are TALL.** **Every ceiling is at y = 24** — pub raised from 16 (beams to y=22.8), the south room from 12, the club built at 24. One height throughout the venue.
+  - **Pub**: X −50..50, Z −40..60 — 100 × 100.
+  - **Live room**: X −30..30, Z −89..−41 — 60 × 48, through a **16 × 10** gate at X −8..8 in the Z −40.5 wall.
+  - **Club**: X −151..−51, Z −40..60 — 100 × 100, through a **24 × 10** gate at Z −2..22 in the X −50.5 wall.
+
+  The venue is now 201 studs east–west and 149 north–south, T-shaped with the pub as the hub. The pub was 60 × 40 until the dance floor went in, 60 × 60 until the club went in (north wall Z 20.5 → 60.5, east X 30.5 → 50.5, west X −30.5 → −50.5); the south room was 60 × 34 until the stage went in.
+- **The pub could only grow north, and everything on that wall travelled with it.** The live room pins Z −40.5, so the 60 × 60 → 100 × 100 expansion went +40 in Z and ±20 in X. That moved `Counter` (133 parts), `Duckboard` (36), `Staff` and `Props.Jukebox` by **+40 Z**, and `Props.Fireplace` (13 parts) by **+20 X**. The emitter went with the jukebox to (23, 4, 56), which is what forced `ROLLOFF_MAX` to 420. `SpawnLocation`, `DanceFloor`, `Seating` and the south gate all stayed put. A rigged model like `Staff` must move via `PivotTo`, not part-by-part.
+- **Raising a ceiling is not one edit, and neither is moving a wall.** Raising: the 5 walls, `DoorHeader` (which must still close the gap above the 10-high gate), the beams and `Fireplace.Chimney` all move; everything that *hangs* needs a longer drop instead — see the lighting note below. Moving a wall out: `Floor`, `Ceiling`, the two perpendicular walls and their wainscots all have to be re-sized *and* re-centred, not just the wall itself. Cutting a gate into one is a **seven-part edit** — wall into A/B, header, two frame posts, frame top, wainscot into two — and forgetting the header is how the seal proof fails. Re-run it afterwards either way. **While two rooms topped out at different heights the strip above the divider was the fragile piece;** now that all three are 24 each divider covers its own seam and the temporary `WallNorthUpper` filler is gone. Do not reintroduce it unless the heights diverge again.
 - **Nobody can be hurt.** `NoGear` deletes weapons; `NoDamage` restores health and defuses `Explosion` instances (rocket-style gear kills by blast and joint destruction, not `TakeDamage`). A consequence: the admin panel's HEAL and GODMODE buttons are no-ops.
 - **Because nothing can die, `NoDamage` owns respawning too.** `CharacterAutoLoads` only reloads a character when the old one *dies*, and here nothing ever does — the `Dead` state is disabled and health is restored the instant it drops. So `NoDamage` treats `HealthChanged` reaching **zero as a respawn request** and calls `player:LoadCharacter()` explicitly, debounced by `RESPAWN_COOLDOWN`. Zero is unambiguous: gear is stripped and explosions are defused, so nothing else in the bar moves health at all. **Do not "simplify" that branch back into a plain top-up** — that is precisely the bug it fixes (see the gotcha below).
 - Tools tagged **`AllowedTool`** (CollectionService) survive `NoGear` — use this for any intentional item.
@@ -315,13 +499,20 @@ Playback speed is **live and session-scoped**. Admin and God can retune it from 
 - **Roblox never draws your own overhead nameplate for you.** You see other players' names, never your own — so a custom plate is the only way to see your own name. `PubNameplates` therefore sets `Humanoid.DisplayDistanceType = None` on each character it adorns and draws the display name itself; leaving the built-in one on would double up for every viewer *except* the player concerned.
 - **Invulnerability silently disables the Reset button, and the player pays for it.** Roblox has exactly one respawn path: a character dies, `CharacterAutoLoads` reloads it. Disable the `Dead` state and restore health, and the ESC-menu Reset becomes a no-op *on the server* — measured directly: `Health = 0` leaves `Died` unfired, health back at 100, state `Running`, character never replaced. The client, meanwhile, has already torn its own character down waiting for a replacement that never arrives, so the player is stranded and has to rejoin. **Any place that blocks death must provide its own `LoadCharacter()`.** The admin panel's RESPAWN button had one all along, so staff could always get out — which is exactly why the bug only ever showed up as an ordinary-player report.
 - **Lengthen the drop, do not raise the lamp.** When the ceilings went up 8 studs, moving the pendants with them would have put the bulbs at y 20.3 with `Range` 19 — the floor would have gone dark. Instead only `Cord` was resized (bottom held, top taken to the new ceiling); `Shade`, `Bulb` and every `Brightness` stayed exactly as tuned. The disco ball got the same treatment: `Ball` stays at y 12.5 with all its light ranges intact and a new `Hanger` rod reaches up to the raised beam. **`Range` was then widened 19 → 28 so the beams catch light** — `Range` is safe to touch because the `houselights` presets drive `Brightness` only.
+- **Roblox will not render a dozen lights crowded into one room — and it fails silently, by dropping them.** The stage rig was first built as 12 `SpotLight`s aimed at the deck and produced a *pitch-black* room; with only **three** enabled the same room was visibly brighter than with all twelve. Nothing errors, nothing warns, and every light still reports `Enabled = true` with a healthy `Brightness`. The fix is not more brightness — it is **fewer real lights plus Neon geometry**: a beam shaft and a light pool per fixture, which always render. Same family as the drawn HUD glyphs. If a lighting change makes a room *darker*, count the lights before you touch the numbers.
+- **Neon plus `BloomEffect` needs far more transparency than looks right on paper.** Neon ignores scene lighting, and `Lighting` here carries a Bloom, so a beam at `Transparency = 0.6` renders as a solid coloured slab. The stage beams live at `0.975 → 0.90`. Anything that draws "light" as geometry belongs above 0.9.
+- **`Model:ScaleTo` takes an ABSOLUTE scale, not a multiplier.** `bench:ScaleTo(0.45)` on a model already sitting at some other scale gave a bench 2.07 studs wide, not 0.45 × its current 7.6. Read `GetScale()` first and set `GetScale() * wanted`, or measure the bounding box and solve for the factor you actually want.
 - **When a seal proof "fails", check the sample points before the geometry.** Raising one ceiling and not the other produced 1,346 escapes — every one from a sample point above the *gallery's* 18-stud ceiling, i.e. legitimately outside the sealed volume. With per-room ceiling caps the same geometry proved sealed across 137,592 raycasts and 2,400 shapecasts. A proof that samples outside the volume it is proving tells you nothing.
 - **Never capture a distant instance once at UI-build time.** `PubAdminClient` builds the moment `GetRoleInfo` answers, which races both the replication of far-away instances and `AdminService.Start()`. The gallery-music toggle originally did `local ambience = emitter and emitter:FindFirstChild("Ambience")` and connected its listener `if ambience` — so on a miss it silently never connected and the button sat reading OFF while the track played audibly. No error, no warning. **Resolve lazily on each read and retry in a spawned loop.** Same family as the nameplate respawn bug: a one-shot lookup against something that arrives late.
 - **`MeshPart.Color` does not tint a mesh that has a baked `TextureID`.** The generated piano was asked for in black lacquer, came back ivory, and every attempt to tint it was silently ignored. To recolour a generated mesh you must clear `TextureID` — which also throws away the detail it was carrying (the piano's keys and gold interior). Decide which you want before generating.
 - **`generate_mesh` does not honour the `size` you ask for.** A 15 × 6 × 6 request came back 4.8 × 6.0 × 5.6. Since it returns a *single* MeshPart, resize it by setting `Size` directly — non-uniformly if needed. `Model:ScaleTo` is uniform and would have made a piano nine studs tall. Stretching one axis hard distorts it into a blob, so keep near the generator's own proportions.
 - **`script_grep` returns false negatives.** A search for `LoadCharacter` reported "No matches found" while `AdminService` plainly contained one; the identical query found it minutes later. Its line numbers also run offset from `script_read`. **Never conclude something is absent from one negative grep** — confirm with a second query or by reading the file.
+- **ANY model replicates progressively, not just characters — `WaitForChild` on a container tells you nothing about its contents.** `Club.Floor.Square` holds 80 segments; `floorFolder:WaitForChild("Square", 15)` returns the instant the *Model* exists and a one-shot `GetChildren()` right after it captured only the segments that had arrived. The result was 13 floor and 10 ceiling segments — **a contiguous run at the end of build order** — sitting permanently at their build colour while the other 131 animated. No error, no warning, and invisible in Studio where replication is instant. **Keep such collections as living lists backed by `ChildAdded`/`DescendantAdded`**, which is what `PubClub` does now. The tell is a *contiguous* block of stragglers: a logic bug scatters, a replication race truncates. Also do not early-`return` on an empty collection at script start — that is the same race, just fatal.
+- **When two listeners can both claim a new instance, decide by ancestry, not by a shared "claimed" set.** `ChildAdded` on a folder and `DescendantAdded` on its ancestor both fire for the same newly replicated part and their relative order is not guaranteed, so a set-based check races and can file one part into two groups. `PubClub.isSpecial()` tests `IsDescendantOf` instead, which cannot race.
 - **A character model replicates progressively — never sleep a fixed time and then `FindFirstChild` for one of its parts.** `CharacterAdded` fires as soon as the model appears; `Head` and `Humanoid` arrive separately and, on a live server, routinely later than any constant you would pick. This shipped as a real bug: `PubNameplates` slept `0.2s`, missed `Head`, and returned — leaving **no plate and no retry**, because the only other rebuild trigger is a `PubRole` change and a respawn does not fire one. It was invisible in Studio, where replication is instant. Use `WaitForChild(name, timeout)`, then re-validate `p.Character == character` because you have yielded. The tell for this class of bug is **"broken only in the live game, never in Studio."**
+- **A `BillboardGui` clips its children to its own `Size`, and says nothing when it does.** Trying to add the custom title chip *above* the nameplate by parking it at a negative Y produced no chip, no error and no warning — the instance was there, `Visible = true`, `AbsoluteSize` correct. Measured with three identical chips on identical plates: the one at `y = -4` (mostly inside the bounds) drew, the two at `y = -23` (entirely outside) drew nothing. **Grow the gui and lay the content out inside it** — but remember the gui's `Size` is what centres the plate on the head, so growing it shifts every line down relative to the head. Reserve the extra slot unconditionally rather than resizing per player, or plates will jump whenever the extra line appears.
 - **`SurfaceGui.Face`**: Roblox's "Front" is −Z. A sign read from inside the room (+Z side) needs `Back`.
+- **`SurfaceGui.PixelsPerStud` does nothing until you change `SizingMode`.** It defaults to `FixedSize`, which pins the canvas at Roblox's **800 × 600** regardless of the part. The club's LED wall is 40 × 20 studs, so `40 × 25 px/stud = 1000` looked obviously right — and laid the text out 200px wider than the canvas, whose clipping frame silently ate the first and last character. `NEYSHI WAS HERE` rendered as `EYSHI WAS HER`, with no error and no warning. It also stretches a 4:3 canvas onto a 2:1 panel, distorting every glyph. Set `SizingMode = PixelsPerStud`, and **read `AbsoluteSize` at layout time rather than computing it** — `PubScreen` does, and re-lays-out on `AbsoluteSize` changing, because it is 0 until the gui first renders.
 - **Coplanar surfaces z-fight.** The pub floor sat exactly on the Baseplate top at y=0. The dance floor tiles are deliberately raised 0.02 above the floor top for the same reason — do not "tidy" them down to flush.
 - **`party` picks up any pendant you add.** `AdminService.bulbs()` scans `Bar.Lights:GetChildren()` for a child named `Bulb`, so a new pendant joins the hue-cycle for free — and anything else parented there with a `Bulb` gets recoloured whether you meant it or not. That is why `DanceFloor` is a sibling of `Lights`, not a child of it.
 - **A third of catalog animation IDs are simply dead — and `LoadAnimation` will never tell you.** Of the 455 ids supplied in `dance-floor-code.txt`, **303 load and 152 do not** (67%). The failures are moderated or deleted assets, *not* an ownership problem: third-party animations from other creators load fine in this place, which was the opposite of the initial guess. Test with **`ContentProvider:PreloadAsync` and its status callback** — it reports `AssetFetchStatus.Failure` outright. `Animator:LoadAnimation` on a dead id neither errors nor returns nil; it hands back a track whose `Length` stays `0` forever, so polling `Length` with a short timeout misreports *live* assets as dead too. Same family as the audio trap above.
